@@ -41,7 +41,8 @@ anywhere, for example `C:\Program Files\RBTray`.
 | `stop-rbtray.cmd` | **Stop** both instances, including the elevated one. |
 | `install-autostart.cmd` | Register the two logon tasks so it starts with Windows. |
 | `scripts\` | Implementation of the three commands above. Not needed by hand. |
-| `说明.txt` | Chinese usage notes, including the common problems. |
+| `Instructions.txt` | English quick-start — how to use it, nothing else. |
+| `说明.txt` | The same quick-start in Chinese. |
 
 Windows 10/11, 64-bit. 32-bit builds are **not** included — `x86/` in this
 repository is still the upstream, unmodified binary and has none of the features
@@ -124,8 +125,8 @@ wide string).
 
 ## 中文说明
 
-功能与用法在中文里的完整说明（含 `.cmd` 与 `.ps1` 的区别、常见问题）见包内的
-[`x64/说明.txt`](x64/说明.txt)。
+包内 [`x64/说明.txt`](x64/说明.txt) 是一份精简的中文用法说明（英文版为
+[`x64/Instructions.txt`](x64/Instructions.txt)）。
 
 一句话版本：**双击 `start-rbtray.cmd` 启动、`stop-rbtray.cmd` 停止、
 `install-autostart.cmd` 装开机自启；不要直接双击 `RBTray.exe`（只会启动普通

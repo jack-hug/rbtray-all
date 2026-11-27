@@ -1,0 +1,30 @@
+﻿RBTray All - How to use
+=======================
+
+1. Unzip this folder anywhere (keep all files together).
+2. Double-click  start-rbtray.cmd    -> done. One UAC prompt, click Yes.
+   Optional: double-click  install-autostart.cmd  to start with Windows.
+
+MINIMIZE A WINDOW TO THE TRAY
+  Middle-click its title bar.
+  (Also works: Shift + right-click the title bar, or right-click its
+  minimize button, or press Ctrl + Alt + Down.)
+
+RESTORE IT
+  Click its icon in the tray, next to the clock.
+
+STOP IT
+  Double-click  stop-rbtray.cmd
+
+DO NOT
+  - double-click RBTray.exe  -> starts only half of it, elevated windows
+    then stop working
+  - double-click the .ps1 files in scripts\  -> they just open in Notepad
+
+GOOD TO KNOW
+  - Normal and elevated programs are both covered; no extra setup needed.
+  - Apps with no real title bar (TapTap, Discord, Slack) ignore the middle
+    click - use Ctrl + Alt + Down for those.
+  - Moved the folder to another PC? Run install-autostart.cmd there again.
+
+Chinese version: 说明.txt
