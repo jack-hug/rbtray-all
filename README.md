@@ -1,149 +1,154 @@
 # RBTray All
 
+A small Windows program that runs in the background and minimizes windows to the
+system tray.
+
 > **This project is a fork of [benbuck/rbtray](https://github.com/benbuck/rbtray).**
 > All original code and documentation are the work of the upstream authors and
-> remain under the same licence (GPL-3.0). This fork only adds the features
-> listed under [Changes in this fork](#changes-in-this-fork) below.
+> remain under the same licence (GPL-3.0). See [Credits](#credits).
 >
 > Upstream: <https://github.com/benbuck/rbtray>
 
-## Changes in this fork
+## What this fork adds
 
-- **Minimize by middle-clicking the title bar.** A plain middle click on a
-  window's title bar (or its minimize/maximize button) sends the window to the
-  tray, with no modifier key required. This is handled in `RBHook.cpp` alongside
-  the existing right-click / Shift-right-click paths.
-- **Dual-instance mode for elevated windows.** Windows refuses cross-integrity
-  window messages (UIPI), so a single process can only ever cover windows that
-  run at the same privilege level as itself. `RBTray.exe` now accepts
-  `--instance=normal` and `--instance=hi`, giving two independent receiver
-  windows (`RBTrayHook` and `RBTrayHookHi`). The hook DLL detects the integrity
-  level of the process it is running inside, which is the same as the window
-  being clicked, and posts the request to the matching instance.
-- **No duplicate tray icons.** Before adding its own icon, RBTray checks whether
-  the target process already owns a notification-area icon that restores the
-  window (e.g. Electron applications) and skips adding a second one.
-- **Portable launcher scripts.** `x64/` ships `start-rbtray.cmd`,
-  `stop-rbtray.cmd`, `install-autostart.cmd` plus a `scripts/` folder and a
-  Chinese usage note (`说明.txt`). They start/stop both instances and register
-  the logon tasks using paths relative to their own location.
-- **Rebuilt binaries.** `x64/RBTray.exe` and `x64/RBHook.dll` are built with
-  MinGW-w64 (the DLL has no C runtime dependency, it only imports
-  KERNEL32/USER32/ADVAPI32). `x86/` is unchanged.
+- **Middle-click the title bar to minimize.** No modifier key needed. Works on
+  the title bar and on the minimize/maximize buttons.
+- **Both normal and elevated windows are covered.** Windows refuses window
+  messages across integrity levels (UIPI), and the hook DLL runs *inside* the
+  clicked program, so one process can only ever handle one side. This fork runs
+  two cooperating instances — one normal, one elevated — and the hook posts each
+  request to the matching one.
+- **No duplicate tray icons.** If the target program already owns a tray icon
+  that restores its window (Electron-style apps such as TapTap, Discord, Slack),
+  RBTray only hides the window instead of adding a second identical icon.
+- **Portable, ready-to-run package.** Start, stop and autostart are one
+  double-click each, and every path is resolved relative to the package folder,
+  so the whole directory can be moved or copied to another PC.
 
-## Status
-
-> [!NOTE]
-> RBTray is currently in maintenance mode, meaning no new features will be added,
-> but bugs may be fixed if reported.
-
-## Overview
-
-RBTray is a small Windows program that runs in the background and allows windows
-to be minimized to the system tray by:
-
-- Right-clicking its minimize button
-- Middle-clicking its title bar
-- Shift-right-clicking its title bar
-- Using the Control-Alt-Down hotkey
-
-Not all of these methods will work for every window, so please use whichever
-method works best for your needs. Also note that some types of windows can not
-be properly minimized at all, most notably Windows Store application windows
-such as WhatsApp.
-
-RBTray is free, open source, and is distributed under the terms of the [GNU
-General Public Licence](http://www.gnu.org/copyleft/gpl.html).
+The original right-click and Shift-right-click gestures are untouched and still
+work.
 
 ## Download
 
-- [64 bit binaries](x64)
-- [32 bit binaries](x86)
-- [Original RBTray](https://sourceforge.net/projects/rbtray/files/)
+Grab the ZIP from the [Releases](../../releases/latest) page and extract it
+anywhere, for example `C:\Program Files\RBTray`.
 
-## Installing
+| File | Purpose |
+| --- | --- |
+| `RBTray.exe` | The program. One binary, two instance modes. |
+| `RBHook.dll` | Mouse hook. Must stay next to `RBTray.exe`. |
+| `start-rbtray.cmd` | **Start** both instances (normal + elevated). |
+| `stop-rbtray.cmd` | **Stop** both instances, including the elevated one. |
+| `install-autostart.cmd` | Register the two logon tasks so it starts with Windows. |
+| `scripts\` | Implementation of the three commands above. Not needed by hand. |
+| `说明.txt` | Chinese usage notes, including the common problems. |
 
-Download either the 32-bit or 64-bit binaries (depending on your OS) to a folder,
-for example "`C:\Program Files\RBTray`". Double click RBTray.exe to start it. If
-you want it to automatically start after you reboot, create a shortcut to
-RBTray.exe in your Start menu's Startup group.
+Windows 10/11, 64-bit. 32-bit builds are **not** included — `x86/` in this
+repository is still the upstream, unmodified binary and has none of the features
+above.
 
-On Windows 10 that is located at
-`"C:\Users\YOUR_USERNAME_HERE\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"`
+## Usage
 
-An alternative way to access it is to press "`WIN` + `R`" then type
-`shell:Startup`.
+Minimize a window to the tray with any of these:
 
-## Using
+| Gesture | Notes |
+| --- | --- |
+| **Middle-click the title bar** | The main gesture in this fork. |
+| Right-click the minimize/maximize button | Upstream behaviour. |
+| Shift + right-click the title bar | Upstream behaviour. |
+| `Ctrl` + `Alt` + `Down` | Hotkey, acts on the foreground window. |
 
-To minimize a program to the system tray, you can use any of these methods:
+Restore by clicking the window's tray icon, or right-click the icon and pick
+**Restore Window**. Exit with **Exit RBTray** in that menu, or `RBTray.exe --exit`.
 
-- Right-click with the mouse on the program's minimize button.
-- Click the middle mouse button on the program's title bar.
-- Hold down a Shift key while right-clicking on the program's title bar.
-- Pressing Control-Alt-Down on the keyboard (all at the same time).
+### Starting, stopping, autostart
 
-This should create an icon for the window in the system tray. To restore the
-program's window, single-click the program's icon in the tray. Alternatively,
-you can right-click on the tray icon which will bring up a popup menu, then
-select **Restore Window**.
+Double-click the `.cmd` files — not the `.ps1` files, and not `RBTray.exe`.
+Launching `RBTray.exe` directly only starts the **normal** instance, which
+cannot touch elevated windows.
 
-In some cases, the first two methods cause problems with other software because
-of they way they integrate into Windows using a hook to intercept mouse events.
-In these cases, you can use the `--no-hook` option, which means that only the
-last method of using the Control-Alt-Down hotkey will work. Also in this case
-the RBHook.dll isn't needed since it only exists to support the mouse event
-hook.
+| I want to… | Double-click |
+| --- | --- |
+| Start both instances | `start-rbtray.cmd` |
+| Stop both instances | `stop-rbtray.cmd` |
+| Start automatically at logon | `install-autostart.cmd` |
 
-### Running two instances (normal + elevated)
+`install-autostart.cmd` registers two scheduled tasks
+(`RBTray Normal` / `RBTray Elevated`) pointing at the current folder, and asks
+for elevation once via UAC. After that, logon startup needs no prompt and the
+elevated instance runs without a UAC dialog. Moving the folder breaks the tasks
+— run `install-autostart.cmd` again from the new location.
 
-Windows blocks window messages from a lower to a higher integrity level, so a
-single instance can only handle one side of the fence: a normal instance cannot
-minimize elevated programs, and an elevated instance cannot minimize normal
-programs (the hook runs inside the clicked program and has to post back to
-RBTray). To cover both, run two instances side by side:
+The normal instance owns the `Ctrl`+`Alt`+`Down` hotkey; the elevated instance
+deliberately does not register it, so the two never fight over it.
 
-- `RBTray.exe` (window class `RBTrayHook`) - handles normal programs.
-- `RBTray.exe --instance=hi` (window class `RBTrayHookHi`) - handles elevated
-  programs.
+## Known limitations
 
-The hook DLL runs inside the program being clicked, so it knows that program's
-integrity level, and posts the request to the matching instance (falling back to
-the other one if the first is not running). The `Control-Alt-Down` hotkey is
-registered by the normal instance only.
+- **Electron/Qt frameless windows** (TapTap, Discord, Slack, spotify…) draw their
+  own title bar as a *client* area, so the middle click arrives as
+  `WM_MBUTTONDOWN` and the hook does not intercept it. Use `Ctrl`+`Alt`+`Down`
+  for these.
+- **A program is only reachable by an instance of the same privilege level.**
+  A normal instance cannot minimize Task Manager; an elevated instance cannot
+  minimize Chrome. Running both (as the scripts do) covers everything.
+- **Programs that draw their own tray icon but do not restore the window on
+  click** (Chrome's "background apps" icon, for example) still get a second icon
+  from RBTray — without it there would be no way to bring the window back. The
+  two icons look alike but both work.
+- **Windows Store / UWP apps** generally cannot be minimized this way at all.
+- `--no-hook` still exists: it disables the mouse hook and leaves only the
+  hotkey, for cases where the hook disturbs other software.
 
-Programs that already keep their own notification area icon (Electron/Qt based
-ones such as TapTap, WeChat or Chrome) are hidden without adding a second icon,
-because clicking their own icon restores the window anyway.
+## Building
 
-## Exiting
+The upstream Visual Studio solution (`RBTray.sln`) still builds the sources. The
+binaries shipped in `x64/` were produced with MinGW-w64 instead:
 
-Right-click on any tray icon created by RBTray and click **Exit RBTray** in the
-popup menu, or run RBTray.exe with the `--exit` parameter.
+```sh
+# Hook DLL: no C runtime dependency, so nothing extra is injected into the
+# processes it gets loaded into.
+g++ -c -O2 -DNDEBUG -DUNICODE -D_UNICODE -I. -o RBHook.o RBHook.cpp
+g++ -shared -nostdlib -O2 -o RBHook.dll RBHook.o nocrt.o RBHook.def \
+    -lkernel32 -luser32 -ladvapi32 -Wl,--subsystem,windows \
+    -Wl,-e,_DllMainCRTStartup
 
-## Authors
+# Executable: imported through RBHook.lib, so the exports must keep the MSVC
+# mangled names (?RegisterHook@@YAHPEAUHINSTANCE__@@@Z, ?UnRegisterHook@@YAXXZ).
+g++ -O2 -DNDEBUG -DUNICODE -D_UNICODE -mwindows -o RBTray.exe \
+    RBTray.cpp rbtray_res.o -LRBHook -lRBHook \
+    -luser32 -lshell32 -lgdi32 -ladvapi32 -static -static-libgcc -static-libstdc++
+```
 
-Nikolay Redko: <http://rbtray.sourceforge.net/>, <https://github.com/nredko>
+`-DUNICODE -D_UNICODE` is required (`RBTray.h` defines the window class as a
+wide string).
 
-J.D. Purcell: <http://www.moitah.net/>, <https://github.com/jdpurcell>
+## 中文说明
 
-Benbuck Nason: <https://github.com/benbuck>
+功能与用法在中文里的完整说明（含 `.cmd` 与 `.ps1` 的区别、常见问题）见包内的
+[`x64/说明.txt`](x64/说明.txt)。
 
-## Contributors
+一句话版本：**双击 `start-rbtray.cmd` 启动、`stop-rbtray.cmd` 停止、
+`install-autostart.cmd` 装开机自启；不要直接双击 `RBTray.exe`（只会启动普通
+那份），也不要双击 `.ps1`（会被记事本打开）。**
 
-Dimitri Pappas <https://github.com/fragtion>
+中键点标题栏最小化（本 fork 新增），`Ctrl`+`Alt`+`Down` 作为备用。
 
-Ondrej Petrzilka <https://github.com/OndrejPetrzilka>
+## Credits
 
-Andrzej Włoszczyński <https://github.com/Andrzej-W>
+Original RBTray by:
 
-Hugo Locurcio <https://github.com/Calinou>
+- Nikolay Redko — <http://rbtray.sourceforge.net/>, <https://github.com/nredko>
+- J.D. Purcell — <http://www.moitah.net/>, <https://github.com/jdpurcell>
+- Benbuck Nason — <https://github.com/benbuck>
 
-## Other
+Contributors: Dimitri Pappas, Ondrej Petrzilka, Andrzej Włoszczyński,
+Hugo Locurcio.
 
-For original forum, bug tracker, etc. see [RBTray SourceForge project page]
-(<http://sourceforge.net/projects/rbtray/>).
+Original project page and history: <http://sourceforge.net/projects/rbtray/>.
 
-Copyright &copy; 1998-2011 Nikolay Redko, J.D. Purcell
-
+Copyright &copy; 1998-2011 Nikolay Redko, J.D. Purcell<br>
 Copyright &copy; 2015 Benbuck Nason
+
+## Licence
+
+GNU General Public Licence v3.0 — see [LICENSE.txt](LICENSE.txt).
