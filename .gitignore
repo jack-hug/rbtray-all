@@ -21,3 +21,7 @@
 *.zip
 *.FileListAbsolute.txt
 !/**/RBTray.exe
+
+# local project notes / tooling state, not part of the source tree
+/.workbuddy/
+

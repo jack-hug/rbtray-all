@@ -22,6 +22,13 @@
 
 #define NAME L"RBTrayHook"
 
+// Two instances can run side by side: one at normal integrity (handles normal
+// programs) and one elevated (handles elevated programs). The elevated instance
+// uses a different window name so that the single-instance check does not make
+// the second copy exit immediately.
+#define RBTRAY_NAME      L"RBTrayHook"
+#define RBTRAY_NAME_HIGH L"RBTrayHookHi"
+
 #define WM_ADDTRAY  0x0401
 #define WM_REMTRAY  0x0402
 #define WM_REFRTRAY 0x0403

@@ -21,8 +21,15 @@
 // ****************************************************************************
 
 #include <windows.h>
+#include <shellapi.h>
+#include <stdio.h>
+#include <wchar.h>
 #include "RBTray.h"
 #include "resource.h"
+
+#ifdef _MSC_VER
+#pragma comment(lib, "shell32.lib")
+#endif
 
 #define MAXTRAYITEMS 64
 
@@ -33,6 +40,8 @@ static HMODULE _hLib;
 static HWND _hwndHook;
 static HWND _hwndItems[MAXTRAYITEMS];
 static HWND _hwndForMenu;
+static LPCWSTR _name = NAME;
+static bool _isHighInstance = false;
 
 int FindInTray(HWND hwnd) {
     for (int i = 0; i < MAXTRAYITEMS; i++) {
@@ -90,6 +99,71 @@ static bool AddWindowToTray(HWND hwnd) {
     return AddToTray(i);
 }
 
+struct HasTrayIconContext {
+    DWORD pid;
+    bool found;
+    char hostClass[128];
+};
+
+// Ask the shell whether one of this process' windows already registered a
+// notification area icon. Shell_NotifyIconGetRect fails with E_FAIL for an
+// identifier that was never registered, which makes it a reliable probe.
+static BOOL CALLBACK HasTrayIconProc(HWND hwnd, LPARAM lParam) {
+    HasTrayIconContext *context = (HasTrayIconContext *)lParam;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != context->pid) {
+        return TRUE;
+    }
+    for (UINT id = 0; id < 32; ++id) {
+        NOTIFYICONIDENTIFIER identifier;
+        ZeroMemory(&identifier, sizeof(identifier));
+        identifier.cbSize = sizeof(identifier);
+        identifier.hWnd = hwnd;
+        identifier.uID = id;
+        RECT rect;
+        if (SUCCEEDED(Shell_NotifyIconGetRect(&identifier, &rect))) {
+            context->found = true;
+            context->hostClass[0] = '\0';
+            GetClassNameA(hwnd, context->hostClass, sizeof(context->hostClass));
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+// Some applications keep a tray icon that restores the main window when
+// clicked (Electron based ones such as TapTap, Discord, Slack, VS Code), so
+// adding a second icon for the same window only shows a duplicate. Other
+// applications use their tray icon for something else entirely - Chrome's
+// "continue running background apps" icon only opens a menu - so for those a
+// second icon is the only way back to the window and must be kept.
+static bool TrayIconHostRestoresWindow(const char *className) {
+    static const char *safeHosts[] = {
+        "Electron_NotifyIconHostWindow",
+    };
+    for (size_t i = 0; i < sizeof(safeHosts) / sizeof(safeHosts[0]); ++i) {
+        if (lstrcmpA(className, safeHosts[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool ProcessHasRestoringTrayIcon(HWND hwnd) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (!pid) {
+        return false;
+    }
+    HasTrayIconContext context;
+    context.pid = pid;
+    context.found = false;
+    context.hostClass[0] = '\0';
+    EnumWindows(HasTrayIconProc, (LPARAM)&context);
+    return context.found && TrayIconHostRestoresWindow(context.hostClass);
+}
+
 static void MinimizeWindowToTray(HWND hwnd) {
     // Don't minimize MDI child windows
     if ((UINT)GetWindowLongPtr(hwnd, GWL_EXSTYLE) & WS_EX_MDICHILD) {
@@ -111,6 +185,11 @@ static void MinimizeWindowToTray(HWND hwnd) {
 
     // Add icon to tray if it's not already there
     if (FindInTray(hwnd) == -1) {
+        // ...unless the program keeps a tray icon that already restores its
+        // window when clicked, in which case a second icon is just a duplicate.
+        if (ProcessHasRestoringTrayIcon(hwnd)) {
+            return;
+        }
         if (!AddWindowToTray(hwnd)) {
           // If there is something wrong with tray icon restore program window.
           ShowWindow(hwnd, SW_RESTORE);
@@ -329,9 +408,16 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE /*hPrevInstance*
         if (!wcscmp(argv[a], L"--no-hook")) {
             useHook = false;
         }
+        if (!wcscmp(argv[a], L"--instance=hi")) {
+            _name = RBTRAY_NAME_HIGH;
+            _isHighInstance = true;
+        } else if (!wcscmp(argv[a], L"--instance=normal")) {
+            _name = RBTRAY_NAME;
+            _isHighInstance = false;
+        }
     }
 
-    _hwndHook = FindWindow(NAME, NAME);
+    _hwndHook = FindWindow(_name, _name);
     if (_hwndHook) {
         if (shouldExit) {
             SendMessage(_hwndHook, WM_CLOSE, 0, 0);
@@ -362,13 +448,13 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE /*hPrevInstance*
     wc.hCursor       = NULL;
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     wc.lpszMenuName  = NULL;
-    wc.lpszClassName = NAME;
+    wc.lpszClassName = _name;
     if (!RegisterClass(&wc)) {
         MessageBox(NULL, L"Error creating window class", L"RBTray", MB_OK | MB_ICONERROR);
         return 0;
     }
 
-    if (!(_hwndHook = CreateWindow(NAME, NAME, WS_OVERLAPPED, 0, 0, 0, 0, (HWND)NULL, (HMENU)NULL, (HINSTANCE)hInstance, (LPVOID)NULL))) {
+    if (!(_hwndHook = CreateWindow(_name, _name, WS_OVERLAPPED, 0, 0, 0, 0, (HWND)NULL, (HMENU)NULL, (HINSTANCE)hInstance, (LPVOID)NULL))) {
         MessageBox(NULL, L"Error creating window", L"RBTray", MB_OK | MB_ICONERROR);
         return 0;
     }
@@ -379,9 +465,15 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE /*hPrevInstance*
 
     WM_TASKBAR_CREATED = RegisterWindowMessage(L"TaskbarCreated");
 
-    BOOL registeredHotKey = RegisterHotKey(_hwndHook, 0, MOD_ALT | MOD_CONTROL, VK_DOWN);
-    if (!registeredHotKey) {
-        MessageBox(NULL, L"Couldn't register hotkey", L"RBTray", MB_OK | MB_ICONERROR);
+    // The hotkey is global, so only the normal instance registers it. If both
+    // instances tried, the one that happened to start first at logon would win
+    // and the other would pop up a "Couldn't register hotkey" error.
+    BOOL registeredHotKey = FALSE;
+    if (!_isHighInstance) {
+        registeredHotKey = RegisterHotKey(_hwndHook, 0, MOD_ALT | MOD_CONTROL, VK_DOWN);
+        if (!registeredHotKey) {
+            MessageBox(NULL, L"Couldn't register hotkey", L"RBTray", MB_OK | MB_ICONERROR);
+        }
     }
 
     MSG msg;

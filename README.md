@@ -1,4 +1,35 @@
-# RBTray
+# RBTray All
+
+> **This project is a fork of [benbuck/rbtray](https://github.com/benbuck/rbtray).**
+> All original code and documentation are the work of the upstream authors and
+> remain under the same licence (GPL-3.0). This fork only adds the features
+> listed under [Changes in this fork](#changes-in-this-fork) below.
+>
+> Upstream: <https://github.com/benbuck/rbtray>
+
+## Changes in this fork
+
+- **Minimize by middle-clicking the title bar.** A plain middle click on a
+  window's title bar (or its minimize/maximize button) sends the window to the
+  tray, with no modifier key required. This is handled in `RBHook.cpp` alongside
+  the existing right-click / Shift-right-click paths.
+- **Dual-instance mode for elevated windows.** Windows refuses cross-integrity
+  window messages (UIPI), so a single process can only ever cover windows that
+  run at the same privilege level as itself. `RBTray.exe` now accepts
+  `--instance=normal` and `--instance=hi`, giving two independent receiver
+  windows (`RBTrayHook` and `RBTrayHookHi`). The hook DLL detects the integrity
+  level of the process it is running inside, which is the same as the window
+  being clicked, and posts the request to the matching instance.
+- **No duplicate tray icons.** Before adding its own icon, RBTray checks whether
+  the target process already owns a notification-area icon that restores the
+  window (e.g. Electron applications) and skips adding a second one.
+- **Portable launcher scripts.** `x64/` ships `start-rbtray.cmd`,
+  `stop-rbtray.cmd`, `install-autostart.cmd` plus a `scripts/` folder and a
+  Chinese usage note (`说明.txt`). They start/stop both instances and register
+  the logon tasks using paths relative to their own location.
+- **Rebuilt binaries.** `x64/RBTray.exe` and `x64/RBHook.dll` are built with
+  MinGW-w64 (the DLL has no C runtime dependency, it only imports
+  KERNEL32/USER32/ADVAPI32). `x86/` is unchanged.
 
 ## Status
 
@@ -12,6 +43,7 @@ RBTray is a small Windows program that runs in the background and allows windows
 to be minimized to the system tray by:
 
 - Right-clicking its minimize button
+- Middle-clicking its title bar
 - Shift-right-clicking its title bar
 - Using the Control-Alt-Down hotkey
 
@@ -47,6 +79,7 @@ An alternative way to access it is to press "`WIN` + `R`" then type
 To minimize a program to the system tray, you can use any of these methods:
 
 - Right-click with the mouse on the program's minimize button.
+- Click the middle mouse button on the program's title bar.
 - Hold down a Shift key while right-clicking on the program's title bar.
 - Pressing Control-Alt-Down on the keyboard (all at the same time).
 
@@ -61,6 +94,27 @@ In these cases, you can use the `--no-hook` option, which means that only the
 last method of using the Control-Alt-Down hotkey will work. Also in this case
 the RBHook.dll isn't needed since it only exists to support the mouse event
 hook.
+
+### Running two instances (normal + elevated)
+
+Windows blocks window messages from a lower to a higher integrity level, so a
+single instance can only handle one side of the fence: a normal instance cannot
+minimize elevated programs, and an elevated instance cannot minimize normal
+programs (the hook runs inside the clicked program and has to post back to
+RBTray). To cover both, run two instances side by side:
+
+- `RBTray.exe` (window class `RBTrayHook`) - handles normal programs.
+- `RBTray.exe --instance=hi` (window class `RBTrayHookHi`) - handles elevated
+  programs.
+
+The hook DLL runs inside the program being clicked, so it knows that program's
+integrity level, and posts the request to the matching instance (falling back to
+the other one if the first is not running). The `Control-Alt-Down` hotkey is
+registered by the normal instance only.
+
+Programs that already keep their own notification area icon (Electron/Qt based
+ones such as TapTap, WeChat or Chrome) are hidden without adding a second icon,
+because clicking their own icon restores the window anyway.
 
 ## Exiting
 

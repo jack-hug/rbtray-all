@@ -28,6 +28,49 @@ static HHOOK _hMouse = NULL;
 static HHOOK _hWndProcRet = NULL;
 static HWND _hLastHit = NULL;
 
+// Integrity level of the process this DLL is currently running inside.
+// The mouse hook procedure executes in the context of the target process, so
+// this is also the integrity level of the window being clicked.
+static DWORD GetOwnIntegrityLevel() {
+    static DWORD cached = 0;
+    if (cached) {
+        return cached;
+    }
+    HANDLE token = NULL;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        return 0;
+    }
+    BYTE buffer[256];
+    DWORD length = 0;
+    if (GetTokenInformation(token, TokenIntegrityLevel, buffer, sizeof(buffer), &length)) {
+        TOKEN_MANDATORY_LABEL *label = (TOKEN_MANDATORY_LABEL *)buffer;
+        cached = *GetSidSubAuthority(label->Label.Sid,
+                     (DWORD)(*GetSidSubAuthorityCount(label->Label.Sid) - 1));
+    }
+    CloseHandle(token);
+    return cached;
+}
+
+// Wait: two RBTray instances can run side by side - a normal one (handling
+// normal programs) and an elevated one (handling elevated programs). A window
+// message can only be posted "sideways or downwards" in terms of integrity, so
+// ask the instance that runs at the same level as this process first, then try
+// the other one (which succeeds when posting to a lower-integrity window).
+static BOOL PostToTray(UINT msg, HWND hwnd) {
+    const wchar_t *primary = (GetOwnIntegrityLevel() >= SECURITY_MANDATORY_HIGH_RID)
+                                 ? RBTRAY_NAME_HIGH : RBTRAY_NAME;
+    const wchar_t *secondary = (primary == RBTRAY_NAME) ? RBTRAY_NAME_HIGH : RBTRAY_NAME;
+    HWND targets[2];
+    targets[0] = FindWindow(primary, primary);
+    targets[1] = FindWindow(secondary, secondary);
+    for (int i = 0; i < 2; ++i) {
+        if (targets[i] && PostMessage(targets[i], msg, 0, (LPARAM)hwnd)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 
 //#define DEBUG_PRINTF(fmt, ...) do { char buf[1024]; snprintf(buf, sizeof(buf), fmt, ##__VA_ARGS__); OutputDebugStringA(buf); } while (0)
 
@@ -53,7 +96,7 @@ LRESULT CALLBACK MouseProc(int nCode, WPARAM wParam, LPARAM lParam) {
                     //DEBUG_PRINTF("%s(%d): up hit\n", __FUNCTION__, __LINE__);
                     if (info->hwnd == _hLastHit) {
                         //DEBUG_PRINTF("%s(%d): up hit match\n", __FUNCTION__, __LINE__);
-                        PostMessage(FindWindow(NAME, NAME), WM_ADDTRAY, 0, (LPARAM)info->hwnd);
+                        PostToTray(WM_ADDTRAY, info->hwnd);
                     }
                     _hLastHit = NULL;
                     return 1;
@@ -62,7 +105,31 @@ LRESULT CALLBACK MouseProc(int nCode, WPARAM wParam, LPARAM lParam) {
                     _hLastHit = NULL;
                 }
             }
+        } else if ((wParam == WM_NCMBUTTONDOWN) || (wParam == WM_NCMBUTTONUP)) {
+            // Minimize to tray by middle-clicking the title bar (or the minimize
+            // button). No modifier key is required, unlike the shift+right-click
+            // gesture handled above.
+            if (info->wHitTestCode == HTCLIENT) {
+                //DEBUG_PRINTF("%s(%d): ignoring client hit test code for non-client message\n", __FUNCTION__, __LINE__);
+            } else {
+                BOOL isHit = (info->wHitTestCode == HTMINBUTTON) || (info->wHitTestCode == HTCAPTION);
+                if ((wParam == WM_NCMBUTTONDOWN) && isHit) {
+                    _hLastHit = info->hwnd;
+                    return 1;
+                } else if ((wParam == WM_NCMBUTTONUP) && isHit) {
+                    if (info->hwnd == _hLastHit) {
+                        PostToTray(WM_ADDTRAY, info->hwnd);
+                    }
+                    _hLastHit = NULL;
+                    return 1;
+                } else {
+                    _hLastHit = NULL;
+                }
+            }
         } else if ((wParam == WM_RBUTTONDOWN) || (wParam == WM_RBUTTONUP)) {
+            //DEBUG_PRINTF("%s(%d): not button\n", __FUNCTION__, __LINE__);
+            _hLastHit = NULL;
+        } else if ((wParam == WM_MBUTTONDOWN) || (wParam == WM_MBUTTONUP)) {
             //DEBUG_PRINTF("%s(%d): not button\n", __FUNCTION__, __LINE__);
             _hLastHit = NULL;
         }
@@ -79,7 +146,7 @@ LRESULT CALLBACK CallWndProcRet(int nCode, WPARAM wParam, LPARAM lParam) {
             (((WINDOWPOS *)msg->lParam)->flags & SWP_SHOWWINDOW) != 0) ||
             (msg->message == WM_NCDESTROY))
         {
-            PostMessage(FindWindow(NAME, NAME), WM_REFRTRAY, 0, (LPARAM)msg->hwnd);
+            PostToTray(WM_REFRTRAY, msg->hwnd);
         }
 
         //if ((msg->message == WM_SYSCOMMAND)) {// && (msg->wParam == SC_MINIMIZE)) {
